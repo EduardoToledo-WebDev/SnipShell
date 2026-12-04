@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SnipShell</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Unified macOS Titlebar with Tabs -->
+      <header class="titlebar" data-tauri-drag-region>
+        <div class="titlebar-left">
+          <button type="button" class="icon-btn" id="btnToggleSidebar" title="Explorador de archivos (⌘B)" aria-label="Explorador de archivos">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="2"/>
+              <line x1="6" y1="2.5" x2="6" y2="13.5"/>
+            </svg>
+          </button>
+          <div class="tabs-strip" id="tabsStrip" role="tablist" aria-label="Terminales"></div>
+          <button type="button" class="icon-btn" id="btnNewTab" title="Nueva terminal (⌘T)" aria-label="Nueva terminal">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+              <line x1="8" y1="3" x2="8" y2="13"/>
+              <line x1="3" y1="8" x2="13" y2="8"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="titlebar-actions">
+          <button type="button" class="tb-btn" id="btnSnip" title="Snipnote (⌘G)"><span data-i18n="nav.snipnote">Snipnote</span> <kbd>⌘G</kbd></button>
+          <button type="button" class="tb-btn" id="btnDocker" title="Docker (⌘D)"><span data-i18n="nav.docker">Docker</span> <span class="tb-count hidden" id="dockerCount">0</span></button>
+          <button type="button" class="tb-btn" id="btnProcs" title="Procesos (⌘M)"><span data-i18n="nav.processes">Procesos</span> <span class="tb-metric hidden" id="procMetrics"></span></button>
+          <button type="button" class="tb-btn" id="btnSsh" title="SSH (⌘H)"><span data-i18n="nav.ssh">SSH</span> <kbd>⌘H</kbd></button>
+          <button type="button" class="tb-btn" id="btnPorts" title="Ports (⌘P)"><span data-i18n="nav.ports">Puertos</span> <kbd>⌘P</kbd></button>
+          <button type="button" class="icon-btn" id="btnSettings" title="Configuración (⌘,)" aria-label="Configuración">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+              <circle cx="8" cy="8" r="2.3"/>
+              <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Split: Liquid Glass Sidebar + Main Terminal -->
+      <div class="workspace-body">
+        <aside class="glass-sidebar" id="fileSidebar" aria-label="Explorador de archivos">
+          <div class="sidebar-section is-open" id="secFiles">
+            <div class="sidebar-header" role="button" tabindex="0" aria-expanded="true" data-sec="secFiles">
+              <span class="sidebar-header-left">
+                <svg class="section-chevron" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+                <span class="sidebar-title" id="sidebarFolderName">Archivos</span>
+              </span>
+              <div class="sidebar-controls">
+                <button type="button" class="icon-btn-sm" id="btnDirUp" title="Subir nivel (..)" aria-label="Subir carpeta">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M8 12V4M4.5 7.5L8 4l3.5 3.5"/>
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn-sm" id="btnToggleHidden" title="Mostrar archivos ocultos" aria-label="Archivos ocultos">.</button>
+              </div>
+            </div>
+            <ul class="file-tree" id="fileTree"></ul>
+          </div>
+
+          <div class="sidebar-resizer" data-above="secFiles" data-below="secSnips" title="Arrastra para ajustar tamaño"></div>
+
+          <div class="sidebar-section is-open" id="secSnips">
+            <div class="sidebar-header" role="button" tabindex="0" aria-expanded="true" data-sec="secSnips">
+              <span class="sidebar-header-left">
+                <svg class="section-chevron" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+                <span class="sidebar-title" data-i18n="sidebar.snippets">Snippets</span>
+              </span>
+            </div>
+            <ul class="sidebar-compact-list" id="sidebarSnipList"></ul>
+          </div>
+
+          <div class="sidebar-resizer" data-above="secSnips" data-below="secRoutes" title="Arrastra para ajustar tamaño"></div>
+
+          <div class="sidebar-section is-open" id="secRoutes">
+            <div class="sidebar-header" role="button" tabindex="0" aria-expanded="true" data-sec="secRoutes">
+              <span class="sidebar-header-left">
+                <svg class="section-chevron" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+                <span class="sidebar-title" data-i18n="sidebar.routes">Rutas frecuentes</span>
+              </span>
+            </div>
+            <ul class="sidebar-compact-list" id="sidebarRoutesList"></ul>
+          </div>
+        </aside>
+
+        <div class="terminal-column">
+          <!-- Blocks Viewport -->
+          <main class="blocks-viewport" id="blocksViewport">
+            <div class="empty-hint" id="emptyHint">
+              <span><code>⌘T</code> <span data-i18n="hint.tab">pestaña</span></span>
+              <span><code>⌘B</code> <span data-i18n="hint.files">archivos</span></span>
+              <span><code>⌘G</code> <span data-i18n="hint.snippets">snippets</span></span>
+              <span><code>⌘H</code> <span data-i18n="hint.ssh">SSH</span></span>
+              <span><code>⌘P</code> <span data-i18n="hint.ports">puertos</span></span>
+              <span><code>agy</code> / <code>@alias</code> <span data-i18n="hint.tty">TTY</span></span>
+            </div>
+          </main>
+
+          <!-- Interactive PTY Stage (per-tab xterm containers live here) -->
+          <section class="pty-stage hidden" id="ptyStage">
+            <div class="pty-banner">
+              <span class="pty-badge" id="ptyTitle">TTY Activa</span>
+              <span class="pty-hint" id="ptyHint">Sesión interactiva directa (<code>exit</code> o <code>Ctrl+D</code> para volver)</span>
+            </div>
+            <div class="pty-hosts" id="ptyHosts"></div>
+          </section>
+
+          <!-- Markdown & Artifact Preview Stage -->
+          <section class="doc-stage hidden" id="docStage">
+            <div class="doc-toolbar">
+              <span class="doc-path" id="docTitle">documento.md</span>
+              <div class="header-actions-group">
+                <span class="doc-sync-badge">auto-sync</span>
+                <button type="button" class="btn-secondary" id="docRefreshBtn" data-i18n="dialog.refresh">Refrescar</button>
+              </div>
+            </div>
+            <article class="doc-content" id="docContent"></article>
+          </section>
+
+          <!-- Prompt Strip + Input Composer -->
+          <footer class="composer-dock" id="composerDock">
+            <div class="ac-popover hidden" id="acPopover"></div>
+            <div class="git-popover hidden" id="gitPopover"></div>
+            <div class="prompt-strip" id="promptStrip">
+              <nav class="prompt-breadcrumbs" id="promptPath" aria-label="Ruta actual"></nav>
+              <span class="prompt-latency hidden" id="promptLatency"></span>
+              <button type="button" class="prompt-git hidden" id="promptGit" title="Ver archivos modificados"></button>
+              <span class="prompt-wg hidden" id="promptWg">WG</span>
+              <span class="prompt-toast" id="toastMsg"></span>
+            </div>
+            <div class="composer-input-row">
+              <span class="prompt-arrow">❯</span>
+              <div class="input-stack">
+                <div class="input-highlight" id="inputHighlight" aria-hidden="true"></div>
+                <input
+                  type="text"
+                  id="cmdInput"
+                  class="cmd-input"
+                  placeholder="Comando, @alias, !snippet, z <ruta>, o agy…"
+                  data-i18n-placeholder="composer.placeholder"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  autofocus
+                />
+              </div>
+            </div>
+          </footer>
+        </div>
+      </div>
+    </div>
+
+    <!-- Snipnote Modal (<dialog>) -->
+    <dialog id="snipDialog" class="mac-dialog" closedby="any" aria-labelledby="snipDialogTitle">
+      <div class="dialog-header">
+        <h1 id="snipDialogTitle" data-i18n="dialog.snip_title">Snipnote</h1>
+        <div class="header-actions-group">
+          <button type="button" class="btn-secondary" id="snipNewBtn" data-i18n="dialog.new">+ Nuevo</button>
+          <form method="dialog">
+            <button type="submit" class="dialog-close" aria-label="Cerrar">✕</button>
+          </form>
+        </div>
+      </div>
+      <div class="dialog-search">
+        <input type="search" id="snipSearch" placeholder="Buscar snippet, tag o comando…" data-i18n-placeholder="dialog.snip_search" autofocus />
+      </div>
+      <div class="dialog-body split-body">
+        <ul class="item-list" id="snipList"></ul>
+        <div class="preview-pane" id="snipPreview">Selecciona un snippet.</div>
+      </div>
+      <div class="dialog-footer">
+        <span class="footer-hint" data-i18n="dialog.snip_hint">Enter: inyectar en editor</span>
+        <div class="header-actions-group">
+          <button type="button" class="btn-secondary hidden" id="snipEditBtn" data-i18n="dialog.edit">Editar</button>
+          <button type="button" class="btn-danger hidden" id="snipDelBtn" data-i18n="dialog.delete">Eliminar</button>
+          <button type="button" class="btn-primary" id="snipInjectBtn" data-i18n="dialog.inject">Inyectar</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- SSH Modal (<dialog>) -->
+    <dialog id="sshDialog" class="mac-dialog" closedby="any" aria-labelledby="sshDialogTitle">
+      <div class="dialog-header">
+        <h1 id="sshDialogTitle" data-i18n="dialog.ssh_title">Hosts SSH</h1>
+        <div class="header-actions-group">
+          <button type="button" class="btn-secondary" id="sshNewBtn" data-i18n="dialog.new_host">+ Nuevo host</button>
+          <form method="dialog">
+            <button type="submit" class="dialog-close" aria-label="Cerrar">✕</button>
+          </form>
+        </div>
+      </div>
+      <div class="dialog-search">
+        <input type="search" id="sshSearch" placeholder="Filtrar host de Snipnote o ~/.ssh/config…" data-i18n-placeholder="dialog.ssh_search" autofocus />
+      </div>
+      <div class="dialog-body split-body">
+        <ul class="item-list" id="sshList"></ul>
+        <div class="preview-pane" id="sshDetailPane">Selecciona un host o crea uno nuevo.</div>
+      </div>
+      <div class="dialog-footer">
+        <span class="footer-hint" data-i18n="dialog.ssh_hint">Llaves detectadas en ~/.ssh/ y ~/Downloads · Contraseña directa en TTY</span>
+      </div>
+    </dialog>
+
+    <!-- SSH Host Create/Edit Modal (<dialog>) -->
+    <dialog id="sshFormDialog" class="mac-dialog dialog-compact" closedby="any" aria-labelledby="sshFormTitle">
+      <div class="dialog-header">
+        <h1 id="sshFormTitle">Nuevo Host SSH</h1>
+        <form method="dialog">
+          <button type="submit" class="dialog-close" aria-label="Cerrar">✕</button>
+        </form>
+      </div>
+      <form id="sshHostForm" class="dialog-form">
+        <div class="form-row-2">
+          <div>
+            <label class="field-label" for="sshAliasInput">Alias</label>
+            <input type="text" id="sshAliasInput" class="field-input" placeholder="ej. prod-vps" required autofocus />
+          </div>
+          <div>
+            <label class="field-label" for="sshPortInput">Puerto</label>
+            <input type="number" id="sshPortInput" class="field-input" value="22" min="1" max="65535" />
+          </div>
+        </div>
+        <label class="field-label" for="sshDestInput">Usuario y Host / IP</label>
+        <input type="text" id="sshDestInput" class="field-input" placeholder="ej. ubuntu@54.120.10.5" required />
+        <label class="field-label" for="sshKeySelect">Llave SSH detectada en el sistema</label>
+        <select id="sshKeySelect" class="field-input"></select>
+        <label class="field-label" for="sshKeyPathInput">Ruta de llave guardada (opcional; vacío = contraseña/agent)</label>
+        <input type="text" id="sshKeyPathInput" class="field-input" placeholder="~/.ssh/id_ed25519" />
+        <div class="form-row-2">
+          <div>
+            <label class="field-label" for="sshExtraInput">Flags extra (opcional)</label>
+            <input type="text" id="sshExtraInput" class="field-input" placeholder="-L 5432:localhost:5432" />
+          </div>
+          <div>
+            <label class="field-label" for="sshTagsInput">Tags (opcional)</label>
+            <input type="text" id="sshTagsInput" class="field-input" placeholder="wireguard,prod" />
+          </div>
+        </div>
+        <div class="dialog-footer" style="padding: 10px 0 0; border: none;">
+          <span class="footer-hint">Se guarda en snipnote.db</span>
+          <button type="submit" class="btn-primary">Guardar Host</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Ports Modal (<dialog>) -->
+    <dialog id="portsDialog" class="mac-dialog" closedby="any" aria-labelledby="portsDialogTitle">
+      <div class="dialog-header">
+        <h1 id="portsDialogTitle" data-i18n="dialog.ports_title">Puertos Activos</h1>
+        <form method="dialog">
+          <button type="submit" class="dialog-close" aria-label="Cerrar">✕</button>
+        </form>
+      </div>
+      <div class="dialog-search">
+        <input type="search" id="portsSearch" placeholder="Filtrar por puerto, proceso (postgres, nginx, node)…" autofocus />
+      </div>
+      <div class="dialog-body">
+        <table class="ports-table">
+          <thead>
+            <tr>
+              <th>Puerto</th>
+              <th>Proto</th>
+              <th>PID</th>
+              <th>Proceso</th>
+              <th>Dirección</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="portsTbody"></tbody>
+        </table>
+      </div>
+      <div class="dialog-footer">
+        <span class="footer-hint">lsof -iTCP -sTCP:LISTEN</span>
+        <button type="button" class="btn-secondary" id="portsRefreshBtn" data-i18n="dialog.refresh">Refrescar</button>
+      </div>
+    </dialog>
+
+    <!-- Save Snippet Modal (<dialog>) -->
+    <dialog id="saveSnipDialog" class="mac-dialog dialog-compact" closedby="any" aria-labelledby="saveSnipTitle">
+      <div class="dialog-header">
+        <h1 id="saveSnipTitle">Guardar en Snipnote</h1>
+        <form method="dialog">
+          <button type="submit" class="dialog-close" aria-label="Cerrar">✕</button>
+        </form>
+      </div>
+      <form id="saveSnipForm" class="dialog-form">
+        <label class="field-label" for="saveSnipAlias">Nombre / Alias</label>
+        <input type="text" id="saveSnipAlias" class="field-input" placeholder="ej. deploy-api" required autofocus />
+        <label class="field-label" for="saveSnipTags">Etiquetas (opcional, separadas por coma)</label>
+        <input type="text" id="saveSnipTags" class="field-input" placeholder="ej. docker,prod" />
+        <label class="field-label" for="saveSnipPayloadInput">Comando</label>
+        <textarea id="saveSnipPayloadInput" class="field-input" rows="3" required></textarea>
+        <div class="dialog-footer" style="padding: 10px 0 0; border: none;">
+          <span class="footer-hint">Enter para guardar</span>
+          <button type="submit" class="btn-primary">Guardar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Docker Containers Modal (<dialog>) -->
+    <dialog id="dockerDialog" class="mac-dialog" closedby="any" aria-labelledby="dockerDialogTitle">
+      <div class="dialog-header">
+        <h1 id="dockerDialogTitle" data-i18n="dialog.docker_title">Contenedores Docker</h1>
+        <form method="dialog">
+          <button type="submit" class="dialog-close" aria-label="Cerrar">✕</button>
+        </form>
+      </div>
+      <div class="dialog-search">
+        <input type="search" id="dockerSearch" placeholder="Filtrar por nombre, imagen o estado…" autofocus />
+      </div>
+      <div class="dialog-body split-body">
+        <ul class="item-list" id="dockerList"></ul>
+        <div class="preview-pane" id="dockerDetail">Selecciona un contenedor para ver detalles.</div>
+      </div>
+      <div class="dialog-footer">
+        <span class="footer-hint" id="dockerStatusMsg">docker ps -a</span>
+        <button type="button" class="btn-secondary" id="dockerRefreshBtn" data-i18n="dialog.refresh">Refrescar</button>
+      </div>
+    </dialog>
+
+    <!-- Process Monitor Modal (<dialog>) -->
+    <dialog id="procDialog" class="mac-dialog" closedby="any" aria-labelledby="procDialogTitle">
+      <div class="dialog-header">
+        <h1 id="procDialogTitle" data-i18n="dialog.proc_title">Monitor de Procesos</h1>
+        <form method="dialog">
+          <button type="submit" class="dialog-close" aria-label="Cerrar">✕</button>
+        </form>
+      </div>
+      <div class="dialog-search">
+        <input type="search" id="procSearch" placeholder="Filtrar proceso o PID (node, postgres, docker, agy)…" autofocus />
+      </div>
+      <div class="dialog-body">
+        <table class="ports-table">
+          <thead>
+            <tr>
+              <th>PID</th>
+              <th>Proceso</th>
+              <th>CPU %</th>
+              <th>MEM %</th>
+              <th>Tiempo</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="procTbody"></tbody>
+        </table>
+      </div>
+      <div class="dialog-footer">
+        <span class="footer-hint" id="procSummary">Top procesos por CPU</span>
+        <button type="button" class="btn-secondary" id="procRefreshBtn" data-i18n="dialog.refresh">Refrescar</button>
+      </div>
+    </dialog>
+
+    <!-- Confirm Close Modal (<dialog>) -->
+    <dialog id="confirmCloseDialog" class="mac-dialog dialog-compact" closedby="any" aria-labelledby="confirmCloseTitle">
+      <div class="dialog-header">
+        <h1 id="confirmCloseTitle" data-i18n="dialog.confirm_title">Proceso activo en ejecución</h1>
+        <form method="dialog">
+          <button type="submit" class="dialog-close" aria-label="Cerrar">✕</button>
+        </form>
+      </div>
+      <div class="dialog-form">
+        <p id="confirmCloseMsg" style="margin:0;color:var(--text-secondary);line-height:1.45;"></p>
+        <div class="dialog-footer" style="padding: 12px 0 0; border: none;">
+          <form method="dialog">
+            <button type="submit" class="btn-secondary" autofocus data-i18n="dialog.cancel">Cancelar</button>
+          </form>
+          <button type="button" class="btn-danger" id="confirmCloseProceedBtn" data-i18n="dialog.close_kill">Cerrar y detener</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Screen Reader Announcer -->
+    <div id="srAnnouncer" class="sr-only" aria-live="polite"></div>
+
+    <!-- Settings Modal (<dialog>) -->
+    <dialog id="settingsDialog" class="mac-dialog" closedby="any" aria-labelledby="settingsDialogTitle">
+      <div class="dialog-header">
+        <h1 id="settingsDialogTitle" data-i18n="settings.title">Configuración</h1>
+        <form method="dialog">
+          <button type="submit" class="dialog-close" aria-label="Cerrar">✕</button>
+        </form>
+      </div>
+      <div class="settings-tabs" role="tablist">
+        <button type="button" class="settings-tab-btn active" data-stab="appearance" data-i18n="settings.tab.appearance">Apariencia</button>
+        <button type="button" class="settings-tab-btn" data-stab="typography" data-i18n="settings.tab.typography">Tipografía</button>
+        <button type="button" class="settings-tab-btn" data-stab="a11y" data-i18n="settings.tab.a11y">Accesibilidad</button>
+        <button type="button" class="settings-tab-btn" data-stab="language" data-i18n="settings.tab.language">Idioma</button>
+      </div>
+      <div class="dialog-body">
+        <!-- Appearance -->
+        <div class="settings-panel" data-spanel="appearance">
+          <div class="setting-row">
+            <div class="setting-info"><span class="setting-title" data-i18n="settings.theme">Tema</span></div>
+            <select id="setTheme" class="field-input" style="width:180px">
+              <option value="macos-graphite">macOS Graphite</option>
+              <option value="obsidian">Obsidian</option>
+              <option value="nord-dark">Nordic Slate</option>
+              <option value="midnight-ink">Midnight Ink</option>
+              <option value="high-contrast-dark">High Contrast Dark</option>
+              <option value="slate-light">macOS Light</option>
+              <option value="paper-warm">Warm Paper</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><span class="setting-title" data-i18n="settings.accent">Color de acento</span></div>
+            <input type="color" id="setAccent" class="color-input" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><span class="setting-title" data-i18n="settings.text_primary">Color de texto principal</span></div>
+            <input type="color" id="setTextPrimary" class="color-input" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><span class="setting-title" data-i18n="settings.text_secondary">Color de texto secundario</span></div>
+            <input type="color" id="setTextSecondary" class="color-input" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><span class="setting-title" data-i18n="settings.opacity">Opacidad de superficie</span></div>
+            <div class="setting-control">
+              <input type="range" id="setOpacity" min="0.65" max="0.98" step="0.02" />
+              <span id="setOpacityVal" style="width:38px;text-align:right;font-family:var(--font-mono)">84%</span>
+            </div>
+          </div>
+          <div class="settings-preview-box">
+            <div style="color:var(--mac-blue);font-size:11px;margin-bottom:3px">~/proyectos/snipshell · git:main</div>
+            <div><strong style="color:var(--sem-green)">git</strong> status</div>
+            <div style="color:var(--text-secondary)">nothing to commit, working tree clean</div>
+          </div>
+        </div>
+
+        <!-- Typography -->
+        <div class="settings-panel hidden" data-spanel="typography">
+          <div class="setting-row">
+            <div class="setting-info"><span class="setting-title" data-i18n="settings.font_family">Fuente monoespaciada</span></div>
+            <select id="setFontFamily" class="field-input" style="width:180px">
+              <option value="SF Mono">SF Mono</option>
+              <option value="Menlo">Menlo</option>
+              <option value="JetBrains Mono">JetBrains Mono</option>
+              <option value="Monaco">Monaco</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><span class="setting-title" data-i18n="settings.term_size">Tamaño de letra (Terminal)</span></div>
+            <div class="setting-control">
+              <input type="range" id="setTermSize" min="11" max="20" step="1" />
+              <span id="setTermSizeVal" style="width:38px;text-align:right;font-family:var(--font-mono)">13px</span>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><span class="setting-title" data-i18n="settings.ui_size">Tamaño de letra (Interfaz)</span></div>
+            <div class="setting-control">
+              <input type="range" id="setUiSize" min="12" max="16" step="1" />
+              <span id="setUiSizeVal" style="width:38px;text-align:right;font-family:var(--font-mono)">13px</span>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><span class="setting-title" data-i18n="settings.line_height">Interlineado</span></div>
+            <div class="setting-control">
+              <input type="range" id="setLineHeight" min="1.15" max="1.65" step="0.05" />
+              <span id="setLineHeightVal" style="width:38px;text-align:right;font-family:var(--font-mono)">1.48</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Accessibility -->
+        <div class="settings-panel hidden" data-spanel="a11y">
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="settings.high_contrast">Alto contraste</span>
+              <span class="setting-desc" data-i18n="settings.high_contrast_desc">Refuerza bordes y legibilidad de textos</span>
+            </div>
+            <input type="checkbox" id="setHighContrast" />
+          </label>
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="settings.reduced_motion">Movimiento reducido</span>
+              <span class="setting-desc" data-i18n="settings.reduced_motion_desc">Desactiva transiciones y parpadeo del cursor</span>
+            </div>
+            <input type="checkbox" id="setReducedMotion" />
+          </label>
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="settings.strong_focus">Foco visible reforzado</span>
+              <span class="setting-desc" data-i18n="settings.strong_focus_desc">Resalta el elemento enfocado al navegar con teclado</span>
+            </div>
+            <input type="checkbox" id="setStrongFocus" />
+          </label>
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="settings.sr_announce">Anuncios para lector de pantalla</span>
+              <span class="setting-desc" data-i18n="settings.sr_announce_desc">Anuncia finalización de comandos vía aria-live</span>
+            </div>
+            <input type="checkbox" id="setSrAnnounce" />
+          </label>
+        </div>
+
+        <!-- Language -->
+        <div class="settings-panel hidden" data-spanel="language">
+          <div class="setting-row">
+            <div class="setting-info"><span class="setting-title" data-i18n="settings.lang_label">Idioma de la interfaz</span></div>
+            <select id="setLanguageSelect" class="field-input" style="width:180px">
+              <option value="es">Español</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn-secondary" id="setResetBtn" data-i18n="settings.reset">Restaurar valores por defecto</button>
+        <div class="header-actions-group">
+          <form method="dialog">
+            <button type="submit" class="btn-secondary" data-i18n="dialog.cancel">Cancelar</button>
+          </form>
+          <button type="button" class="btn-primary" id="setSaveBtn" data-i18n="dialog.save">Guardar</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

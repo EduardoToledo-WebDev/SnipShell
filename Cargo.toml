@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/snip-core",
+    "crates/snip-cli",
+    "crates/my-shell",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+clap = { version = "4.5", features = ["derive"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
+ratatui = "0.29"
+crossterm = "0.28"
+ansi-to-tui = "7.0"
+nucleo-matcher = "0.3"
+nix = { version = "0.29", features = ["process", "signal", "term"] }
+os_pipe = "1.2"
+shlex = "1.3"

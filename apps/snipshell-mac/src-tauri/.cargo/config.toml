@@ -1,0 +1,2 @@
+[env]
+SDKROOT = { value = "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk", force = true }

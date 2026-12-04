@@ -1,0 +1,12 @@
+[package]
+name = "snip-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "snip"
+path = "src/main.rs"
+
+[dependencies]
+snip-core = { path = "../snip-core" }
+clap.workspace = true
