@@ -1,0 +1,17 @@
+[package]
+name = "my-shell"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+snip-core = { path = "../snip-core" }
+ratatui.workspace = true
+crossterm.workspace = true
+ansi-to-tui.workspace = true
+nucleo-matcher.workspace = true
+nix.workspace = true
+os_pipe.workspace = true
+shlex.workspace = true
+serde.workspace = true
+toml.workspace = true
+clap.workspace = true

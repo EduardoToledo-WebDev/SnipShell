@@ -1,0 +1,12 @@
+# Rust / Cargo
+target/
+**/*.rs.bk
+
+# Node / Vite / Tauri frontend
+node_modules/
+apps/snipshell-mac/dist/
+apps/snipshell-mac/src-tauri/target/
+
+# macOS
+.DS_Store
+*.log
