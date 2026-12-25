@@ -399,6 +399,109 @@ function openDocTab(filePath, sshTabId = null) {
   return tab;
 }
 
+const MD_ALLOWED_TAGS = new Set([
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'p', 'br', 'hr', 'blockquote', 'pre', 'code',
+  'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+  'strong', 'b', 'em', 'i', 'del', 's', 'u', 'mark', 'small', 'sub', 'sup',
+  'a', 'img', 'input', 'details', 'summary', 'span', 'div', 'kbd',
+]);
+
+const MD_DROP_WITH_CONTENT = new Set([
+  'script', 'style', 'iframe', 'object', 'embed', 'applet',
+  'form', 'textarea', 'select', 'button', 'svg', 'math',
+  'link', 'meta', 'base', 'noscript',
+]);
+
+function isSafeUrl(raw, allowRelative = true) {
+  const val = (raw || '').trim();
+  if (!val) return false;
+  // Strip control characters and whitespace that browsers ignore in schemes
+  const normalized = val.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+  if (
+    normalized.startsWith('javascript:') ||
+    normalized.startsWith('vbscript:') ||
+    normalized.startsWith('data:')
+  ) {
+    return false;
+  }
+  if (
+    normalized.startsWith('http://') ||
+    normalized.startsWith('https://') ||
+    normalized.startsWith('mailto:') ||
+    normalized.startsWith('#')
+  ) {
+    return true;
+  }
+  return allowRelative && !/^[a-z][a-z0-9+.-]*:/i.test(normalized);
+}
+
+function sanitizeMarkdownHtml(rawHtml) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawHtml, 'text/html');
+
+  const sanitizeNode = (node) => {
+    const children = Array.from(node.childNodes);
+    for (const child of children) {
+      if (child.nodeType === Node.COMMENT_NODE) {
+        child.remove();
+        continue;
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+
+      const tag = child.tagName.toLowerCase();
+      if (MD_DROP_WITH_CONTENT.has(tag)) {
+        child.remove();
+        continue;
+      }
+      if (!MD_ALLOWED_TAGS.has(tag)) {
+        // Unwrap disallowed container tags while keeping safe text/children
+        sanitizeNode(child);
+        while (child.firstChild) {
+          child.parentNode.insertBefore(child.firstChild, child);
+        }
+        child.remove();
+        continue;
+      }
+
+      for (const attr of Array.from(child.attributes)) {
+        const name = attr.name.toLowerCase();
+        const value = attr.value;
+        let keep = false;
+        if (name === 'title' || name === 'dir' || name === 'lang') {
+          keep = true;
+        } else if (tag === 'a' && (name === 'href' || name === 'target' || name === 'rel')) {
+          keep = name !== 'href' || isSafeUrl(value);
+        } else if (tag === 'img' && (name === 'src' || name === 'alt' || name === 'width' || name === 'height')) {
+          keep = name !== 'src' || isSafeUrl(value);
+        } else if ((tag === 'code' || tag === 'pre') && name === 'class') {
+          keep = true;
+        } else if ((tag === 'th' || tag === 'td') && (name === 'align' || name === 'colspan' || name === 'rowspan')) {
+          keep = true;
+        } else if (tag === 'ol' && name === 'start') {
+          keep = /^\d+$/.test(value);
+        } else if (tag === 'input' && (name === 'type' || name === 'checked' || name === 'disabled')) {
+          keep = name !== 'type' || value.toLowerCase() === 'checkbox';
+        }
+        if (!keep) child.removeAttribute(attr.name);
+      }
+
+      if (tag === 'input' && child.getAttribute('type')?.toLowerCase() !== 'checkbox') {
+        child.remove();
+        continue;
+      }
+      if (tag === 'a' && child.getAttribute('target') === '_blank') {
+        child.setAttribute('rel', 'noopener noreferrer');
+      }
+      sanitizeNode(child);
+    }
+  };
+
+  sanitizeNode(doc.body);
+  return doc.body.innerHTML;
+}
+
 async function renderDocTab(tab, force = false) {
   if (!tab || tab.kind !== 'doc') return;
   docTitle.textContent = tab.docSshTabId ? `ssh:${tab.docPath}` : tab.docPath;
@@ -411,7 +514,7 @@ async function renderDocTab(tab, force = false) {
     tab.docLastText = mdText;
 
     const rawHtml = marked.parse(mdText, { gfm: true, breaks: true });
-    docContent.innerHTML = rawHtml;
+    docContent.innerHTML = sanitizeMarkdownHtml(rawHtml);
 
     // Render Mermaid blocks cleanly
     const mermaidPres = docContent.querySelectorAll('pre > code.language-mermaid');
@@ -2095,7 +2198,7 @@ async function boot() {
       const tab = tabs.get(tabId);
       const b = tab?.blocks.get(payload.block_id);
       if (!b) return;
-      b.outputEl.innerHTML += `${ansiToHtml(payload.line)}\n`;
+      b.outputEl.insertAdjacentHTML('beforeend', `${ansiToHtml(payload.line)}\n`);
       if (tab.id === activeTabId) blocksViewport.scrollTop = blocksViewport.scrollHeight;
     });
 

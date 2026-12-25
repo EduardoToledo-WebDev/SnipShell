@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -691,6 +693,8 @@ fn run_block_command(
             .env("FORCE_COLOR", "1")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        #[cfg(unix)]
+        cmd.process_group(0);
 
         let Ok(mut child) = cmd.spawn() else {
             let _ = app_handle.emit(
@@ -753,11 +757,25 @@ fn run_block_command(
     Ok(())
 }
 
+fn kill_process_group(sig: &str, pid: u32) {
+    let pgid = format!("-{pid}");
+    let ok = Command::new("kill")
+        .args([sig, &pgid])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !ok {
+        let _ = Command::new("kill")
+            .args([sig, &pid.to_string()])
+            .status();
+    }
+}
+
 #[tauri::command]
 fn kill_block_command(block_id: usize, state: State<'_, AppState>) {
     if let Ok(map) = state.block_children.lock() {
         if let Some(&pid) = map.get(&block_id) {
-            let _ = Command::new("kill").args(["-INT", &pid.to_string()]).status();
+            kill_process_group("-INT", pid);
         }
     }
 }
@@ -801,6 +819,17 @@ fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+fn truncate_utf8_prefix(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(s) => s.to_string(),
+        Err(e) if e.error_len().is_none() => {
+            // Cut cleanly before an incomplete trailing multibyte character
+            String::from_utf8_lossy(&bytes[..e.valid_up_to()]).to_string()
+        }
+        Err(_) => String::from_utf8_lossy(bytes).to_string(),
+    }
+}
+
 #[tauri::command]
 async fn read_file_text(
     path: String,
@@ -816,7 +845,7 @@ async fn read_file_text(
         }
         let bytes = std::fs::read(&path).map_err(|e| format!("No se pudo leer '{path}': {e}"))?;
         let slice = &bytes[..bytes.len().min(524_288)];
-        Ok(String::from_utf8_lossy(slice).to_string())
+        Ok(truncate_utf8_prefix(slice))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -837,11 +866,11 @@ async fn get_git_status_files(cwd: String) -> Result<Vec<GitFileDto>, String> {
         let text = String::from_utf8_lossy(&out.stdout);
         let mut files = Vec::new();
         for line in text.lines().take(40) {
-            if line.len() < 4 {
+            let (Some(raw_status), Some(raw_path)) = (line.get(..2), line.get(3..)) else {
                 continue;
-            }
-            let status = line[..2].trim().to_string();
-            let path = line[3..].trim().to_string();
+            };
+            let status = raw_status.trim().to_string();
+            let path = raw_path.trim().to_string();
             files.push(GitFileDto { status, path });
         }
         Ok(files)
@@ -1123,7 +1152,7 @@ async fn close_tab_cleanup(
     if let Some(bid) = running_block_id {
         if let Ok(mut map) = state.block_children.lock() {
             if let Some(pid) = map.remove(&bid) {
-                let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).status();
+                kill_process_group("-TERM", pid);
             }
         }
     }
@@ -1137,7 +1166,7 @@ async fn close_tab_cleanup(
 async fn cleanup_all_sessions(state: State<'_, AppState>) -> Result<(), String> {
     if let Ok(mut map) = state.block_children.lock() {
         for (_, pid) in map.drain() {
-            let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).status();
+            kill_process_group("-TERM", pid);
         }
     }
     if let Ok(mut ptys) = state.ptys.lock() {
@@ -1887,7 +1916,7 @@ async fn list_ports(
         if let Some(target) = ssh_target {
             let text = run_ssh_control_cmd(&target, "ss -tulnp 2>/dev/null || lsof -iTCP -sTCP:LISTEN -n -P 2>/dev/null")
                 .unwrap_or_default();
-            if text.starts_with("Netid") || text.contains("LISTEN") {
+            if text.trim_start().starts_with("Netid") {
                 let mut rows = Vec::new();
                 for line in text.lines().skip(1) {
                     let cols: Vec<&str> = line.split_whitespace().collect();
@@ -1971,22 +2000,29 @@ async fn kill_port_pid(
     tab_id: Option<usize>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    let parsed_pid = pid
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .filter(|&p| p > 0)
+        .ok_or_else(|| format!("PID inválido: '{pid}'"))?;
+    let pid_str = parsed_pid.to_string();
     let ssh_target = get_ssh_target(tab_id, &state);
     tauri::async_runtime::spawn_blocking(move || {
         let sig = if force { "-9" } else { "-15" };
         if let Some(target) = ssh_target {
-            let cmd = format!("kill {} {}", sig, shell_quote(&pid));
+            let cmd = format!("kill {sig} {pid_str}");
             run_ssh_control_cmd(&target, &cmd)?;
             return Ok(());
         }
         let status = Command::new("kill")
-            .args([sig, &pid])
+            .args([sig, &pid_str])
             .status()
             .map_err(|e| e.to_string())?;
         if status.success() {
             Ok(())
         } else {
-            Err(format!("No se pudo terminar PID {pid}"))
+            Err(format!("No se pudo terminar PID {pid_str}"))
         }
     })
     .await
@@ -1997,7 +2033,7 @@ fn cleanup_all_sessions_sync(app_handle: &AppHandle) {
     let state = app_handle.state::<AppState>();
     if let Ok(mut map) = state.block_children.lock() {
         for (_, pid) in map.drain() {
-            let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).status();
+            kill_process_group("-TERM", pid);
         }
     }
     if let Ok(mut ptys) = state.ptys.lock() {
